@@ -2,6 +2,8 @@
 ✨ Descripción General
 Página web interactiva que recrea la tradición colombiana del Día de las Velitas (7-8 de diciembre), permitiendo a los usuarios encender velas virtuales y participar en rituales de deseos.
 
+<img width="1732" height="845" alt="image" src="https://github.com/user-attachments/assets/7bb0d4b9-43f9-415c-8ee3-67e10fd64306" />
+
 🎯 Funcionalidades
 🕯️ Encender velas
 Toca el suelo empedrado para encender velas virtuales
