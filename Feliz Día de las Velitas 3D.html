@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>¡Feliz Día de las Velitas! - Experiencia 3D</title>
+    <!-- Tailwind CSS para interfaz limpia y responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js para el renderizado 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js para efectos de sonido mágicos sintetizados (sin URLs externas) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Cinzel Decorative para títulos elegantes y Plus Jakarta Sans para UI -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050814;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        .font-festive {
+            font-family: 'Cinzel Decorative', serif;
+        }
+        .text-glow {
+            text-shadow: 0 0 15px rgba(251, 191, 36, 0.8),
+                         0 0 30px rgba(245, 158, 11, 0.6),
+                         0 0 45px rgba(217, 119, 6, 0.4);
+        }
+        .glass-panel {
+            background: rgba(12, 18, 38, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(251, 191, 36, 0.25);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(251, 191, 36, 0.08);
+        }
+        .btn-festive {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-festive:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 20px rgba(251, 191, 36, 0.45);
+        }
+        .btn-festive:active {
+            transform: translateY(0px) scale(0.97);
+        }
+        /* Animación suave de entrada */
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-title {
+            animation: fadeInDown 1.2s ease-out forwards;
+        }
+        .animate-controls {
+            animation: fadeInUp 1.2s ease-out forwards;
+        }
+        /* Ocultar scrollbar en modales si es necesario */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(251, 191, 36, 0.4);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="text-amber-50 antialiased">
+
+    <!-- Contenedor del Canvas 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Interfaz Superpuesta (HUD) -->
+    <div class="relative z-10 pointer-events-none w-full h-full flex flex-col justify-between p-4 sm:p-6 md:p-8">
+        
+        <!-- Encabezado Festivo -->
+        <header class="w-full flex flex-col items-center text-center animate-title mt-1 sm:mt-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-panel text-amber-300 text-xs sm:text-sm font-medium tracking-widest uppercase mb-2">
+                <span>✨ 7 y 8 de Diciembre • Tradición Colombiana ✨</span>
+            </div>
+            <h1 class="font-festive text-3xl sm:text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-orange-500 text-glow leading-tight px-2">
+                ¡Feliz Día de las Velitas!
+            </h1>
+            <p id="subtitle-hint" class="mt-2 text-xs sm:text-sm md:text-base text-amber-100/85 max-w-md bg-slate-950/40 px-4 py-1.5 rounded-full backdrop-blur-sm border border-amber-400/15">
+                Toca el suelo empedrado para encender una nueva vela o arrastra para girar
+            </p>
+        </header>
+
+        <!-- Notificación flotante (Toast) -->
+        <div id="toast-container" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none z-30 flex flex-col items-center gap-2"></div>
+
+        <!-- Barra de Controles Inferiores -->
+        <footer class="w-full flex flex-col items-center gap-3 animate-controls mb-1 sm:mb-2">
+            <!-- Contador de luces encendidas -->
+            <div class="glass-panel px-4 py-1.5 rounded-full flex items-center gap-4 text-xs sm:text-sm text-amber-200 pointer-events-auto">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-[0_0_8px_#fbbf24]"></span>
+                    <span>Velas encendidas: <strong id="candle-count" class="text-white font-bold">0</strong></span>
+                </div>
+                <span class="text-amber-500/40">|</span>
+                <button id="btn-audio" class="flex items-center gap-1 hover:text-white transition-colors" title="Activar/Silenciar sonidos mágicos">
+                    <span id="audio-icon">🔇</span>
+                    <span id="audio-label" class="hidden sm:inline">Sonido</span>
+                </button>
+            </div>
+
+            <!-- Botones de Acción Principales -->
+            <div class="glass-panel p-2 sm:p-2.5 rounded-2xl sm:rounded-full flex flex-wrap justify-center items-center gap-2 sm:gap-3 pointer-events-auto max-w-full">
+                
+                <!-- Botón Pedir un Deseo -->
+                <button id="btn-wish" class="btn-festive flex items-center gap-2 px-4 py-2.5 sm:px-5 sm:py-2.5 rounded-xl sm:rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg">
+                    <span class="text-base sm:text-lg">🌠</span>
+                    <span>Pedir un Deseo</span>
+                </button>
+
+                <!-- Botón Encender Chispita Mariposa -->
+                <button id="btn-sparkler" class="btn-festive flex items-center gap-2 px-4 py-2.5 sm:px-5 sm:py-2.5 rounded-xl sm:rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 font-semibold text-xs sm:text-sm">
+                    <span class="text-base sm:text-lg">✨</span>
+                    <span>Chispita Mariposa</span>
+                </button>
+
+                <!-- Botón Cambiar Ángulo de Cámara -->
+                <button id="btn-camera" class="btn-festive flex items-center gap-2 px-4 py-2.5 sm:px-5 sm:py-2.5 rounded-xl sm:rounded-full bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-100 font-semibold text-xs sm:text-sm">
+                    <span class="text-base sm:text-lg">🎥</span>
+                    <span id="camera-label">Vista: General</span>
+                </button>
+
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modal para Escribir y Elevar un Deseo -->
+    <div id="wish-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md transition-opacity">
+        <div class="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-7 border border-amber-400/40 shadow-2xl transform transition-all">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="font-festive text-xl sm:text-2xl font-bold text-amber-300 flex items-center gap-2">
+                    <span>🕯️</span> Tu Deseo de Velitas
+                </h2>
+                <button id="btn-close-modal" class="text-amber-200/70 hover:text-white p-1.5 rounded-full hover:bg-white/10 transition-colors">
+                    ✕
+                </button>
+            </div>
+            <p class="text-xs sm:text-sm text-amber-100/80 mb-4 leading-relaxed">
+                Escribe un deseo especial para ti, tu familia o tus seres queridos. Al encenderlo, se elevará como un farol de luz hacia las estrellas.
+            </p>
+            <textarea id="wish-input" rows="3" maxlength="120" placeholder="Ej: Salud, paz y mucha unión para toda mi familia..." class="w-full rounded-2xl bg-slate-900/80 border border-amber-400/30 focus:border-amber-400 focus:outline-none p-3.5 text-sm text-amber-50 placeholder-amber-200/40 resize-none mb-4"></textarea>
+            <div class="flex justify-end gap-2.5">
+                <button id="btn-cancel-wish" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-amber-200/80 hover:bg-white/5 transition-colors">
+                    Cancelar
+                </button>
+                <button id="btn-send-wish" class="btn-festive px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-2">
+                    <span>Elevar Deseo</span>
+                    <span>🏮</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // CONFIGURACIÓN Y VARIABLES GLOBALES 3D
+        // ==========================================
+        let scene, camera, renderer, raycaster, mouse;
+        let groundMesh;
+        const candles = [];
+        const hangingLanterns = [];
+        const floorLanterns = [];
+        const flyingWishLanterns = [];
+        const sparklers = [];
+        let starField, fireflies;
+        let clock = new THREE.Clock();
+
+        // Paleta de colores tradicionales de velitas colombianas
+        const CANDLE_COLORS = [
+            0xff3366, // Fucsia / Rojo festivo
+            0xffaa00, // Amarillo dorado
+            0x33ccff, // Azul cielo
+            0x33dd77, // Verde esperanza
+            0xbb66ff, // Morado / Violeta
+            0xff6622, // Naranja cálido
+            0xffffff  // Blanco puro
+        ];
+
+        // Paleta para faroles artesanales
+        const LANTERN_COLORS = [
+            { bg: '#f59e0b', border: '#fef3c7', glow: 0xffaa22 }, // Dorado cálido
+            { bg: '#ef4444', border: '#fee2e2', glow: 0xff4433 }, // Rojo carmesí
+            { bg: '#3b82f6', border: '#dbeafe', glow: 0x3399ff }, // Azul nocturno
+            { bg: '#10b981', border: '#d1fae5', glow: 0x22dd88 }, // Verde esmeralda
+            { bg: '#ec4899', border: '#fce7f3', glow: 0xff44aa }  // Rosa mexicano/colombiano
+        ];
+
+        // Control de Cámara Orbital Manual (Mouse & Touch)
+        const cameraPresets = [
+            { name: 'General', theta: 0.25, phi: 1.12, radius: 14, targetY: 1.6 },
+            { name: 'Ras de Velas', theta: -0.45, phi: 1.42, radius: 8.5, targetY: 0.7 },
+            { name: 'Faroles Altos', theta: 0.65, phi: 1.25, radius: 13, targetY: 3.4 },
+            { name: 'Cielo Estrellado', theta: 0.0, phi: 1.48, radius: 11, targetY: 4.5 }
+        ];
+        let currentPresetIndex = 0;
+
+        let camState = {
+            theta: cameraPresets[0].theta,
+            phi: cameraPresets[0].phi,
+            radius: cameraPresets[0].radius,
+            targetY: cameraPresets[0].targetY,
+            targetTheta: cameraPresets[0].theta,
+            targetPhi: cameraPresets[0].phi,
+            targetRadius: cameraPresets[0].radius,
+            targetLookY: cameraPresets[0].targetY,
+            autoRotate: true
+        };
+
+        let isDragging = false;
+        let dragMoved = false;
+        let prevPointer = { x: 0, y: 0 };
+
+        // Sistema de Audio Sintetizado (Tone.js)
+        let audioEnabled = false;
+        let synth, sparkleNoise;
+
+        // ==========================================
+        // INICIALIZACIÓN DE SONIDO (TONE.JS)
+        // ==========================================
+        function initAudio() {
+            if (synth) return;
+            try {
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.05, decay: 0.4, sustain: 0.2, release: 1.5 }
+                }).toDestination();
+                synth.volume.value = -10;
+
+                sparkleNoise = new Tone.NoiseSynth({
+                    noise: { type: "white" },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0, release: 0.1 }
+                }).toDestination();
+                sparkleNoise.volume.value = -18;
+            } catch (e) {
+                console.warn("Audio no disponible:", e);
+            }
+        }
+
+        function playLightSound() {
+            if (!audioEnabled || !synth) return;
+            const notes = ["C5", "E5", "G5", "B5", "D6"];
+            const note = notes[Math.floor(Math.random() * notes.length)];
+            synth.triggerAttackRelease(note, "8n");
+        }
+
+        function playWishSound() {
+            if (!audioEnabled || !synth) return;
+            const now = Tone.now();
+            synth.triggerAttackRelease("C5", "8n", now);
+            synth.triggerAttackRelease("E5", "8n", now + 0.12);
+            synth.triggerAttackRelease("G5", "8n", now + 0.24);
+            synth.triggerAttackRelease("C6", "2n", now + 0.36);
+        }
+
+        function playSparklerSound() {
+            if (!audioEnabled || !sparkleNoise) return;
+            for (let i = 0; i < 6; i++) {
+                setTimeout(() => {
+                    if (audioEnabled && sparkleNoise) {
+                        sparkleNoise.triggerAttackRelease("32n");
+                    }
+                }, i * 140);
+            }
+        }
+
+        // ==========================================
+        // TEXTURAS PROCEDURALES (CANVAS 2D)
+        // ==========================================
+        function createCobblestoneTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Base de cemento nocturno oscuro
+            ctx.fillStyle = '#121622';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Dibujar adoquines / piedras de calle tradicional
+            const rows = 8;
+            const cols = 8;
+            const cellW = 512 / cols;
+            const cellH = 512 / rows;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const offsetX = (r % 2 === 0) ? 0 : cellW * 0.5;
+                    const x = (c * cellW + offsetX) % 512;
+                    const y = r * cellH;
+
+                    const shade = 24 + Math.floor(Math.random() * 16);
+                    ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 14})`;
+                    
+                    ctx.beginPath();
+                    ctx.roundRect(x + 3, y + 3, cellW - 6, cellH - 6, 10);
+                    ctx.fill();
+
+                    // Pequeño brillo sutil en el borde del adoquín
+                    ctx.strokeStyle = 'rgba(255, 220, 180, 0.04)';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(12, 12);
+            return texture;
+        }
+
+        function createLanternPatternTexture(palette) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            // Fondo translúcido cálido
+            const grad = ctx.createLinearGradient(0, 0, 0, 256);
+            grad.addColorStop(0, palette.bg);
+            grad.addColorStop(0.5, '#fef08a'); // Centro iluminado por la vela interior
+            grad.addColorStop(1, palette.bg);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Marco decorativo artesanal
+            ctx.strokeStyle = palette.border;
+            ctx.lineWidth = 14;
+            ctx.strokeRect(7, 7, 242, 242);
+
+            // Siluetas festivas en el centro (Estrellas y destellos navideños)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            drawStar(ctx, 128, 128, 8, 52, 22);
+            drawStar(ctx, 50, 50, 4, 16, 6);
+            drawStar(ctx, 206, 50, 4, 16, 6);
+            drawStar(ctx, 50, 206, 4, 16, 6);
+            drawStar(ctx, 206, 206, 4, 16, 6);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
+            let rot = Math.PI / 2 * 3;
+            let x = cx;
+            let y = cy;
+            const step = Math.PI / spikes;
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - outerRadius);
+            for (let i = 0; i < spikes; i++) {
+                x = cx + Math.cos(rot) * outerRadius;
+                y = cy + Math.sin(rot) * outerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+
+                x = cx + Math.cos(rot) * innerRadius;
+                y = cy + Math.sin(rot) * innerRadius;
+                ctx.lineTo(x, y);
+                rot += step;
+            }
+            ctx.lineTo(cx, cy - outerRadius);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function createGlowSpriteTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255, 250, 220, 1)');
+            grad.addColorStop(0.3, 'rgba(255, 190, 60, 0.65)');
+            grad.addColorStop(0.7, 'rgba(255, 110, 20, 0.18)');
+            grad.addColorStop(1, 'rgba(255, 80, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        let sharedGlowTexture;
+
+        // ==========================================
+        // CONSTRUCCIÓN DE OBJETOS 3D FESTIVOS
+        // ==========================================
+
+        /**
+         * Crea una vela colorida en 3D con llama animada, halo y luz cálida
+         */
+        function createCandle(x, z, customColor = null, withLight = true) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            const colorHex = customColor || CANDLE_COLORS[Math.floor(Math.random() * CANDLE_COLORS.length)];
+            const height = 0.55 + Math.random() * 0.45;
+            const radius = 0.09 + Math.random() * 0.03;
+
+            // 1. Base de cera derretida / portavelas sencillo
+            const baseGeo = new THREE.CylinderGeometry(radius * 1.45, radius * 1.65, 0.04, 16);
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: 0.35,
+                metalness: 0.1
+            });
+            const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+            baseMesh.position.y = 0.02;
+            baseMesh.receiveShadow = true;
+            group.add(baseMesh);
+
+            // 2. Cuerpo de la vela (cera translúcida con leve brillo interno)
+            const bodyGeo = new THREE.CylinderGeometry(radius * 0.95, radius, height, 18);
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                emissive: colorHex,
+                emissiveIntensity: 0.18,
+                roughness: 0.3,
+                metalness: 0.05
+            });
+            const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+            bodyMesh.position.y = height / 2 + 0.03;
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            group.add(bodyMesh);
+
+            // 3. Pabilo (mecha)
+            const wickGeo = new THREE.CylinderGeometry(0.008, 0.01, 0.06, 6);
+            const wickMat = new THREE.MeshBasicMaterial({ color: 0x1a110a });
+            const wickMesh = new THREE.Mesh(wickGeo, wickMat);
+            wickMesh.position.y = height + 0.05;
+            group.add(wickMesh);
+
+            // 4. Llama 3D (forma de lágrima estirada)
+            const flameGroup = new THREE.Group();
+            flameGroup.position.y = height + 0.11;
+
+            const flameGeo = new THREE.SphereGeometry(0.038, 12, 12);
+            flameGeo.scale(0.65, 2.1, 0.65);
+            const flameMat = new THREE.MeshBasicMaterial({ color: 0xffdd55 });
+            const flameMesh = new THREE.Mesh(flameGeo, flameMat);
+            flameGroup.add(flameMesh);
+
+            // Núcleo blanco-azulado de la llama
+            const innerFlameGeo = new THREE.SphereGeometry(0.02, 8, 8);
+            innerFlameGeo.scale(0.6, 1.6, 0.6);
+            const innerFlameMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const innerFlame = new THREE.Mesh(innerFlameGeo, innerFlameMat);
+            innerFlame.position.y = -0.015;
+            flameGroup.add(innerFlame);
+
+            // Halo luminoso (Sprite)
+            const spriteMat = new THREE.SpriteMaterial({
+                map: sharedGlowTexture,
+                color: 0xffb732,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const glowSprite = new THREE.Sprite(spriteMat);
+            glowSprite.scale.set(0.75, 0.75, 1);
+            flameGroup.add(glowSprite);
+
+            group.add(flameGroup);
+
+            // 5. Luz puntual cálida (limitada para rendimiento óptimo en móviles)
+            let pointLight = null;
+            if (withLight) {
+                pointLight = new THREE.PointLight(0xff9e2c, 1.15, 5.5, 1.8);
+                pointLight.position.set(0, height + 0.25, 0);
+                group.add(pointLight);
+            }
+
+            scene.add(group);
+
+            const candleObj = {
+                group,
+                flameGroup,
+                glowSprite,
+                pointLight,
+                phase: Math.random() * Math.PI * 2,
+                speed: 6 + Math.random() * 4,
+                baseIntensity: 1.1 + Math.random() * 0.3,
+                spawnScale: 0.01 // Para animación de aparición
+            };
+            candles.push(candleObj);
+            updateCandleCounter();
+            return candleObj;
+        }
+
+        /**
+         * Crea un farol colombiano tradicional (de suelo o colgante)
+         */
+        function createTraditionalLantern(x, y, z, isHanging = false, withLight = true) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+
+            const palette = LANTERN_COLORS[Math.floor(Math.random() * LANTERN_COLORS.length)];
+            const patternTex = createLanternPatternTexture(palette);
+
+            const width = isHanging ? 0.55 : 0.65;
+            const height = isHanging ? 0.75 : 0.85;
+
+            // Cuerpo prismático del farol (4 caras iluminadas)
+            const boxGeo = new THREE.BoxGeometry(width, height, width);
+            const boxMat = new THREE.MeshStandardMaterial({
+                map: patternTex,
+                emissiveMap: patternTex,
+                emissive: new THREE.Color(palette.glow),
+                emissiveIntensity: 0.85,
+                roughness: 0.4,
+                side: THREE.DoubleSide
+            });
+            const lanternMesh = new THREE.Mesh(boxGeo, boxMat);
+            lanternMesh.position.y = isHanging ? -height / 2 : height / 2 + 0.03;
+            lanternMesh.castShadow = true;
+            group.add(lanternMesh);
+
+            // Tapa / Borde superior e inferior de madera o cartón oscuro
+            const trimGeo = new THREE.BoxGeometry(width + 0.06, 0.05, width + 0.06);
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x2b1810, roughness: 0.8 });
+            
+            const bottomTrim = new THREE.Mesh(trimGeo, trimMat);
+            bottomTrim.position.y = isHanging ? -height : 0.025;
+            group.add(bottomTrim);
+
+            if (isHanging) {
+                const topTrim = new THREE.Mesh(trimGeo, trimMat);
+                topTrim.position.y = 0;
+                group.add(topTrim);
+
+                // Hilo/cuerda hacia el cable superior
+                const stringGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.6, 6);
+                const stringMat = new THREE.MeshBasicMaterial({ color: 0x443322 });
+                const stringMesh = new THREE.Mesh(stringGeo, stringMat);
+                stringMesh.position.y = 0.3;
+                group.add(stringMesh);
+            }
+
+            // Luz interior del farol
+            let light = null;
+            if (withLight) {
+                light = new THREE.PointLight(palette.glow, 1.4, 7.5, 1.6);
+                light.position.y = isHanging ? -height / 2 : height / 2;
+                group.add(light);
+            }
+
+            scene.add(group);
+
+            const lanternData = {
+                group,
+                light,
+                phase: Math.random() * Math.PI * 2,
+                isHanging
+            };
+
+            if (isHanging) {
+                hangingLanterns.push(lanternData);
+            } else {
+                floorLanterns.push(lanternData);
+            }
+        }
+
+        /**
+         * Crea los cables/guirnaldas superiores de donde cuelgan los faroles
+         */
+        function createHangingCables() {
+            const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e2436 });
+            const positions = [
+                { start: new THREE.Vector3(-12, 5.2, -4), end: new THREE.Vector3(12, 5.2, -4), z: -4 },
+                { start: new THREE.Vector3(-12, 4.8, 2.5), end: new THREE.Vector3(12, 4.8, 2.5), z: 2.5 }
+            ];
+
+            positions.forEach((line, idx) => {
+                // Curva catenaria suave para el cable
+                const curve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(-12, line.start.y + 0.6, line.z),
+                    new THREE.Vector3(-4, line.start.y - 0.1, line.z),
+                    new THREE.Vector3(4, line.start.y - 0.1, line.z),
+                    new THREE.Vector3(12, line.start.y + 0.6, line.z)
+                ]);
+                const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.02, 6, false);
+                const wireMesh = new THREE.Mesh(tubeGeo, wireMat);
+                scene.add(wireMesh);
+
+                // Colgar 5 faroles a lo largo de cada cable
+                const count = 5;
+                for (let i = 0; i < count; i++) {
+                    const t = 0.15 + (i / (count - 1)) * 0.7;
+                    const pt = curve.getPoint(t);
+                    createTraditionalLantern(pt.x, pt.y - 0.55, pt.z, true, i % 2 === 0);
+                }
+            });
+        }
+
+        /**
+         * Crea un farol de deseo volador con etiqueta flotante que asciende al cielo
+         */
+        function launchWishLantern(wishText) {
+            const group = new THREE.Group();
+            const startX = (Math.random() - 0.5) * 4;
+            const startZ = (Math.random() - 0.5) * 4 + 1;
+            group.position.set(startX, 0.5, startZ);
+
+            // Cuerpo cilíndrico/cónico del globo de papel de arroz
+            const geo = new THREE.CylinderGeometry(0.45, 0.28, 0.9, 16, 1, true);
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0xffb74d,
+                emissive: 0xff6f00,
+                emissiveIntensity: 0.95,
+                roughness: 0.6,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.92
+            });
+            const body = new THREE.Mesh(geo, mat);
+            group.add(body);
+
+            // Tapa superior
+            const topGeo = new THREE.CircleGeometry(0.45, 16);
+            const topMesh = new THREE.Mesh(topGeo, mat);
+            topMesh.rotation.x = -Math.PI / 2;
+            topMesh.position.y = 0.45;
+            group.add(topMesh);
+
+            // Llama interior brillante
+            const spriteMat = new THREE.SpriteMaterial({
+                map: sharedGlowTexture,
+                color: 0xffe082,
+                transparent: true,
+                blending: THREE.AdditiveBlending
+            });
+            const glow = new THREE.Sprite(spriteMat);
+            glow.scale.set(1.8, 1.8, 1);
+            group.add(glow);
+
+            // Luz cálida que ilumina alrededor al subir
+            const light = new THREE.PointLight(0xff9100, 1.8, 9);
+            group.add(light);
+
+            // Cartel con el texto del deseo en 3D (Canvas Sprite)
+            if (wishText && wishText.trim().length > 0) {
+                const labelSprite = createWishTextSprite(wishText.trim());
+                labelSprite.position.y = -0.85;
+                group.add(labelSprite);
+            }
+
+            scene.add(group);
+            flyingWishLanterns.push({
+                group,
+                vx: (Math.random() - 0.5) * 0.25,
+                vy: 0.85 + Math.random() * 0.35,
+                vz: -0.15 - Math.random() * 0.2,
+                phase: Math.random() * Math.PI * 2,
+                age: 0
+            });
+        }
+
+        function createWishTextSprite(text) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+
+            // Fondo redondeado semitransparente
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(16, 24, 480, 80, 40);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.8)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Texto del deseo
+            ctx.fillStyle = '#fef3c7';
+            ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const display = text.length > 36 ? text.substring(0, 34) + '...' : text;
+            ctx.fillText('✨ ' + display + ' ✨', 256, 64);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(3.4, 0.85, 1);
+            return sprite;
+        }
+
+        /**
+         * Crea una "Chispita Mariposa" (Bengala colombiana) con lluvia de chispas doradas
+         */
+        function triggerSparkler(x = 0, z = 1.5) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // Varilla metálica clavada o sostenida en el aire
+            const rodGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.4, 8);
+            const rodMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 });
+            const rod = new THREE.Mesh(rodGeo, rodMat);
+            rod.position.y = 0.7;
+            group.add(rod);
+
+            // Punto incandescente en la punta
+            const tipMat = new THREE.SpriteMaterial({
+                map: sharedGlowTexture,
+                color: 0xffffff,
+                transparent: true,
+                blending: THREE.AdditiveBlending
+            });
+            const tipGlow = new THREE.Sprite(tipMat);
+            tipGlow.position.y = 1.4;
+            tipGlow.scale.set(1.5, 1.5, 1);
+            group.add(tipGlow);
+
+            const sparkLight = new THREE.PointLight(0xfff3b0, 3.0, 9);
+            sparkLight.position.y = 1.4;
+            group.add(sparkLight);
+
+            // Sistema de partículas para las chispas
+            const particleCount = 140;
+            const positions = new Float32Array(particleCount * 3);
+            const velocities = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                positions[i * 3] = 0;
+                positions[i * 3 + 1] = 1.4;
+                positions[i * 3 + 2] = 0;
+
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1.5 + Math.random() * 3.5;
+                const upSpeed = (Math.random() - 0.2) * 3.5;
+                velocities.push({
+                    vx: Math.cos(angle) * speed,
+                    vy: upSpeed,
+                    vz: Math.sin(angle) * speed,
+                    life: Math.random()
+                });
+            }
+
+            const pGeo = new THREE.BufferGeometry();
+            pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const pMat = new THREE.PointsMaterial({
+                color: 0xffe066,
+                size: 0.14,
+                map: sharedGlowTexture,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+
+            const points = new THREE.Points(pGeo, pMat);
+            group.add(points);
+            scene.add(group);
+
+            sparklers.push({
+                group,
+                points,
+                velocities,
+                tipGlow,
+                sparkLight,
+                duration: 5.5,
+                elapsed: 0
+            });
+        }
+
+        /**
+         * Crea el cielo estrellado y luciérnagas mágicas flotando
+         */
+        function createNightSkyAndParticles() {
+            // 1. Estrellas lejanas
+            const starCount = 900;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                const r = 35 + Math.random() * 45;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI * 0.48; // Solo hemisferio superior
+
+                starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                starPositions[i * 3 + 1] = r * Math.cos(phi) + 2;
+                starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0xfff8e7,
+                size: 0.35,
+                map: sharedGlowTexture,
+                transparent: true,
+                opacity: 0.85,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            starField = new THREE.Points(starGeo, starMat);
+            scene.add(starField);
+
+            // 2. Partículas cálidas flotantes (ascuas / luciérnagas festivas)
+            const fireflyCount = 120;
+            const ffPositions = new Float32Array(fireflyCount * 3);
+            const ffData = [];
+            for (let i = 0; i < fireflyCount; i++) {
+                ffPositions[i * 3] = (Math.random() - 0.5) * 24;
+                ffPositions[i * 3 + 1] = 0.4 + Math.random() * 7;
+                ffPositions[i * 3 + 2] = (Math.random() - 0.5) * 24;
+                ffData.push({
+                    baseY: ffPositions[i * 3 + 1],
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.4 + Math.random() * 0.6
+                });
+            }
+            const ffGeo = new THREE.BufferGeometry();
+            ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
+            const ffMat = new THREE.PointsMaterial({
+                color: 0xffb703,
+                size: 0.22,
+                map: sharedGlowTexture,
+                transparent: true,
+                opacity: 0.75,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            fireflies = {
+                mesh: new THREE.Points(ffGeo, ffMat),
+                data: ffData
+            };
+            scene.add(fireflies.mesh);
+        }
+
+        // ==========================================
+        // INICIALIZACIÓN DE LA ESCENA PRINCIPAL
+        // ==========================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            // Escena con niebla nocturna profunda
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050814);
+            scene.fog = new THREE.FogExp2(0x050814, 0.032);
+
+            // Cámara en perspectiva
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 120);
+
+            // Renderizador WebGL optimizado
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // Raycaster para hacer clic en el suelo y encender velas
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            sharedGlowTexture = createGlowSpriteTexture();
+
+            // Iluminación ambiental nocturna azulada
+            const hemiLight = new THREE.HemisphereLight(0x283b6b, 0x1a120b, 0.55);
+            scene.add(hemiLight);
+
+            // Luz de luna sutil
+            const moonLight = new THREE.DirectionalLight(0x7aa2f7, 0.45);
+            moonLight.position.set(-10, 18, -12);
+            moonLight.castShadow = true;
+            scene.add(moonLight);
+
+            // Suelo empedrado de calle/andén colombiano
+            const groundGeo = new THREE.CircleGeometry(35, 64);
+            const groundMat = new THREE.MeshStandardMaterial({
+                map: createCobblestoneTexture(),
+                roughness: 0.78,
+                metalness: 0.12
+            });
+            groundMesh = new THREE.Mesh(groundGeo, groundMat);
+            groundMesh.rotation.x = -Math.PI / 2;
+            groundMesh.receiveShadow = true;
+            scene.add(groundMesh);
+
+            // Crear cielo estrellado y partículas
+            createNightSkyAndParticles();
+
+            // Crear faroles colgantes en guirnaldas
+            createHangingCables();
+
+            // Colocar faroles tradicionales en el suelo formando un camino acogedor
+            const floorLanternCoords = [
+                [-4.2, -3.0], [4.2, -3.0],
+                [-5.2, 0.5],  [5.2, 0.5],
+                [-4.0, 3.8],  [4.0, 3.8]
+            ];
+            floorLanternCoords.forEach(([lx, lz], idx) => {
+                createTraditionalLantern(lx, 0, lz, false, idx % 2 === 0);
+            });
+
+            // Encender velitas iniciales formando un corazón / círculo festivo
+            const initialCandleCoords = [
+                // Grupo central
+                [0, 0.2], [-0.45, 0.5], [0.45, 0.5],
+                [-0.85, 0.1], [0.85, 0.1],
+                [-0.65, -0.45], [0.65, -0.45],
+                [0, -0.85],
+                // Camino lateral izquierdo
+                [-2.2, -1.5], [-2.5, -0.2], [-2.3, 1.3], [-1.9, 2.5],
+                // Camino lateral derecho
+                [2.2, -1.5], [2.5, -0.2], [2.3, 1.3], [1.9, 2.5],
+                // Detalles adicionales
+                [-1.1, 1.8], [1.1, 1.8], [0, 2.3]
+            ];
+
+            initialCandleCoords.forEach(([cx, cz], idx) => {
+                // Solo las primeras 8 llevan PointLight real para mantener 60fps fluidos
+                createCandle(cx, cz, null, idx < 8);
+            });
+
+            // Configurar eventos
+            setupInteractions();
+
+            // Iniciar bucle de animación
+            animate();
+        }
+
+        // ==========================================
+        // INTERACTIVIDAD Y CONTROLES DE USUARIO
+        // ==========================================
+        function setupInteractions() {
+            const domElem = renderer.domElement;
+
+            // Mouse / Touch para rotar cámara y encender velas al hacer tap/clic
+            domElem.addEventListener('pointerdown', (e) => {
+                isDragging = true;
+                dragMoved = false;
+                prevPointer.x = e.clientX;
+                prevPointer.y = e.clientY;
+                camState.autoRotate = false;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevPointer.x;
+                const dy = e.clientY - prevPointer.y;
+
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+                    dragMoved = true;
+                }
+
+                camState.targetTheta -= dx * 0.0065;
+                camState.targetPhi = Math.max(0.45, Math.min(1.48, camState.targetPhi - dy * 0.0055));
+
+                prevPointer.x = e.clientX;
+                prevPointer.y = e.clientY;
+            });
+
+            window.addEventListener('pointerup', (e) => {
+                if (isDragging && !dragMoved) {
+                    handleCanvasTap(e.clientX, e.clientY);
+                }
+                isDragging = false;
+            });
+
+            // Zoom con rueda del ratón
+            domElem.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camState.targetRadius = Math.max(5.5, Math.min(22, camState.targetRadius + e.deltaY * 0.008));
+            }, { passive: false });
+
+            // Redimensionar ventana
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Botón Audio
+            const btnAudio = document.getElementById('btn-audio');
+            btnAudio.addEventListener('click', async () => {
+                if (!audioEnabled) {
+                    await Tone.start();
+                    initAudio();
+                    audioEnabled = true;
+                    document.getElementById('audio-icon').textContent = '🔊';
+                    showToast('Sonidos festivos activados ✨');
+                    playLightSound();
+                } else {
+                    audioEnabled = false;
+                    document.getElementById('audio-icon').textContent = '🔇';
+                    showToast('Sonido silenciado');
+                }
+            });
+
+            // Botón Cambiar Cámara
+            const btnCamera = document.getElementById('btn-camera');
+            btnCamera.addEventListener('click', () => {
+                currentPresetIndex = (currentPresetIndex + 1) % cameraPresets.length;
+                const preset = cameraPresets[currentPresetIndex];
+                camState.targetTheta = preset.theta;
+                camState.targetPhi = preset.phi;
+                camState.targetRadius = preset.radius;
+                camState.targetLookY = preset.targetY;
+                camState.autoRotate = (currentPresetIndex === 0);
+                document.getElementById('camera-label').textContent = `Vista: ${preset.name}`;
+            });
+
+            // Botón Chispita Mariposa
+            const btnSparkler = document.getElementById('btn-sparkler');
+            btnSparkler.addEventListener('click', () => {
+                const rx = (Math.random() - 0.5) * 4.5;
+                const rz = (Math.random() - 0.5) * 4.5 + 0.5;
+                triggerSparkler(rx, rz);
+                playSparklerSound();
+                showToast('¡Chispita mariposa encendida! ✨');
+            });
+
+            // Modal de Pedir Deseo
+            const wishModal = document.getElementById('wish-modal');
+            const wishInput = document.getElementById('wish-input');
+
+            document.getElementById('btn-wish').addEventListener('click', () => {
+                wishModal.classList.remove('hidden');
+                wishModal.classList.add('flex');
+                setTimeout(() => wishInput.focus(), 100);
+            });
+
+            const closeModal = () => {
+                wishModal.classList.add('hidden');
+                wishModal.classList.remove('flex');
+            };
+
+            document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+            document.getElementById('btn-cancel-wish').addEventListener('click', closeModal);
+
+            document.getElementById('btn-send-wish').addEventListener('click', () => {
+                const text = wishInput.value.trim() || 'Paz, amor y luz para todos';
+                launchWishLantern(text);
+                // También encender una velita dorada conmemorativa
+                createCandle((Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 2.5, 0xffcc00, candles.length < 18);
+                playWishSound();
+                wishInput.value = '';
+                closeModal();
+                showToast('🏮 Tu deseo se eleva hacia las estrellas...');
+            });
+        }
+
+        /**
+         * Detecta el clic en el suelo 3D y enciende una nueva vela en esa posición
+         */
+        function handleCanvasTap(clientX, clientY) {
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(groundMesh);
+
+            if (intersects.length > 0) {
+                const point = intersects[0].point;
+                // Limitar el radio para que no queden demasiado lejos en la oscuridad
+                const dist = Math.hypot(point.x, point.z);
+                if (dist < 13) {
+                    // Limitar luces dinámicas reales a 18 para evitar lag en dispositivos móviles
+                    const allowLight = candles.length < 18;
+                    createCandle(point.x, point.z, null, allowLight);
+                    playLightSound();
+                }
+            }
+        }
+
+        function updateCandleCounter() {
+            document.getElementById('candle-count').textContent = candles.length;
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'glass-panel px-5 py-2.5 rounded-full text-amber-100 text-xs sm:text-sm font-medium shadow-xl border border-amber-400/40 transition-all duration-500 opacity-0 transform translate-y-2';
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 500);
+            }, 2400);
+        }
+
+        // ==========================================
+        // BUCLE DE ANIMACIÓN PRINCIPAL (60 FPS)
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Movimiento suave de cámara
+            if (camState.autoRotate) {
+                camState.targetTheta += dt * 0.12;
+            }
+            camState.theta += (camState.targetTheta - camState.theta) * 0.08;
+            camState.phi += (camState.targetPhi - camState.phi) * 0.08;
+            camState.radius += (camState.targetRadius - camState.radius) * 0.08;
+            camState.targetY += (camState.targetLookY - camState.targetY) * 0.08;
+
+            camera.position.x = camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta);
+            camera.position.y = camState.radius * Math.cos(camState.phi);
+            camera.position.z = camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta);
+            camera.lookAt(0, camState.targetY, 0);
+
+            // 2. Animación realista de llamas titilantes y brisa nocturna
+            for (let i = 0; i < candles.length; i++) {
+                const c = candles[i];
+
+                // Animación suave de aparición al encender una vela nueva
+                if (c.spawnScale < 1) {
+                    c.spawnScale = Math.min(1, c.spawnScale + dt * 3.5);
+                    c.group.scale.setScalar(c.spawnScale);
+                }
+
+                const flicker = Math.sin(elapsed * c.speed + c.phase) * 0.08 +
+                                Math.cos(elapsed * (c.speed * 1.7) + c.phase) * 0.04;
+
+                // Oscilación de la llama con la brisa
+                c.flameGroup.rotation.z = Math.sin(elapsed * 3.5 + c.phase) * 0.12;
+                c.flameGroup.rotation.x = Math.cos(elapsed * 2.8 + c.phase) * 0.08;
+                c.flameGroup.scale.set(1 + flicker * 0.5, 1 + flicker * 1.4, 1 + flicker * 0.5);
+
+                // Parpadeo del halo y de la luz puntual
+                c.glowSprite.scale.setScalar(0.75 + flicker * 1.2);
+                if (c.pointLight) {
+                    c.pointLight.intensity = c.baseIntensity + flicker * 1.8;
+                }
+            }
+
+            // 3. Balanceo suave de faroles colgantes con el viento de diciembre
+            for (let i = 0; i < hangingLanterns.length; i++) {
+                const l = hangingLanterns[i];
+                l.group.rotation.z = Math.sin(elapsed * 1.6 + l.phase) * 0.07;
+                l.group.rotation.x = Math.cos(elapsed * 1.2 + l.phase) * 0.04;
+                if (l.light) {
+                    l.light.intensity = 1.35 + Math.sin(elapsed * 5 + l.phase) * 0.15;
+                }
+            }
+
+            // 4. Ascenso de faroles de deseos hacia las estrellas
+            for (let i = flyingWishLanterns.length - 1; i >= 0; i--) {
+                const w = flyingWishLanterns[i];
+                w.age += dt;
+                w.group.position.y += w.vy * dt;
+                w.group.position.x += (w.vx + Math.sin(elapsed * 1.5 + w.phase) * 0.25) * dt;
+                w.group.position.z += w.vz * dt;
+                w.group.rotation.y += dt * 0.3;
+
+                // Eliminar cuando ya subió muy alto en el cielo
+                if (w.age > 24) {
+                    scene.remove(w.group);
+                    flyingWishLanterns.splice(i, 1);
+                }
+            }
+
+            // 5. Física de partículas de Chispitas Mariposa
+            for (let i = sparklers.length - 1; i >= 0; i--) {
+                const sp = sparklers[i];
+                sp.elapsed += dt;
+
+                const posAttr = sp.points.geometry.attributes.position;
+                const arr = posAttr.array;
+
+                for (let j = 0; j < sp.velocities.length; j++) {
+                    const v = sp.velocities[j];
+                    v.life += dt * 1.8;
+
+                    if (v.life >= 1) {
+                        // Reiniciar chispa desde la punta mientras esté encendida
+                        if (sp.elapsed < sp.duration - 0.8) {
+                            arr[j * 3] = 0;
+                            arr[j * 3 + 1] = 1.4;
+                            arr[j * 3 + 2] = 0;
+                            v.life = 0;
+                        }
+                    } else {
+                        arr[j * 3] += v.vx * dt;
+                        arr[j * 3 + 1] += (v.vy - 4.5 * v.life) * dt; // Gravedad
+                        arr[j * 3 + 2] += v.vz * dt;
+                    }
+                }
+                posAttr.needsUpdate = true;
+
+                // Destello intenso en la punta
+                const pulse = 1.2 + Math.random() * 0.8;
+                sp.tipGlow.scale.setScalar(pulse);
+                sp.sparkLight.intensity = 2.0 + Math.random() * 2.5;
+
+                if (sp.elapsed >= sp.duration) {
+                    scene.remove(sp.group);
+                    sparklers.splice(i, 1);
+                }
+            }
+
+            // 6. Flotación de luciérnagas / partículas cálidas
+            if (fireflies) {
+                const ffArr = fireflies.mesh.geometry.attributes.position.array;
+                for (let i = 0; i < fireflies.data.length; i++) {
+                    const d = fireflies.data[i];
+                    ffArr[i * 3 + 1] = d.baseY + Math.sin(elapsed * d.speed + d.phase) * 0.45;
+                }
+                fireflies.mesh.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // Rotación muy lenta del firmamento estrellado
+            if (starField) {
+                starField.rotation.y += dt * 0.008;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Arrancar la experiencia cuando cargue la ventana
+        window.onload = function() {
+            initScene();
+        };
+    </script>
+</body>
+</html>
